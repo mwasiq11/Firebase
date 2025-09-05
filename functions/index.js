@@ -1,32 +1,87 @@
-/**
- * Import function triggers from their respective submodules:
- *
- * const {onCall} = require("firebase-functions/v2/https");
- * const {onDocumentWritten} = require("firebase-functions/v2/firestore");
- *
- * See a full list of supported triggers at https://firebase.google.com/docs/functions
- */
+const functions = require("firebase-functions");
+const admin = require("firebase-admin");
+admin.initializeApp();
+const db = admin.firestore();
 
-const {setGlobalOptions} = require("firebase-functions");
-const {onRequest} = require("firebase-functions/https");
-const logger = require("firebase-functions/logger");
+// URL type function thats envokes
 
-// For cost control, you can set the maximum number of containers that can be
-// running at the same time. This helps mitigate the impact of unexpected
-// traffic spikes by instead downgrading performance. This limit is a
-// per-function limit. You can override the limit for each function using the
-// `maxInstances` option in the function's options, e.g.
-// `onRequest({ maxInstances: 5 }, (req, res) => { ... })`.
-// NOTE: setGlobalOptions does not apply to functions using the v1 API. V1
-// functions should each use functions.runWith({ maxInstances: 10 }) instead.
-// In the v1 API, each function can only serve one request per container, so
-// this will be the maximum concurrent request count.
-setGlobalOptions({ maxInstances: 10 });
+exports.helloworld = functions.https.onRequest((request, response) => {
+  response.send("hello from firebase");
+});
 
-// Create and deploy your first functions
-// https://firebase.google.com/docs/functions/get-started
+// created a new collection userdata and store userid,name in doc
+exports.newUser = functions.firestore
+  .document(`/users/{userid}`)
+  .oncreate(async (context, data) => {
+    var userid = context.params.userid;
+    return db
+      .collection("userData")
+      .doc(userid)
+      .set({
+        uid: userid,
+        name: "muhammad",
+      })
+      .then((doc) => {
+        console.log("new user created", doc.id);
+      });
+  });
 
-// exports.helloWorld = onRequest((request, response) => {
-//   logger.info("Hello logs!", {structuredData: true});
-//   response.send("Hello from Firebase!");
-// });
+// Firestore Trigger Functions
+// These run when data in Firestore changes (create, update, delete).
+
+exports.user = functions.firestore
+  .document(`/user{userid}`)
+  .oncreate((snap, context) => {
+    const newuser = snap.data;
+    console.log("new user added", newuser);
+    return null;
+  });
+
+// Authentication Trigger Functions
+// Triggered when users sign up, delete accounts, etc.
+
+exports.userauth = functions.auth.user().oncreate((user) => {
+  console.log("new user logged in", user.email);
+  return null;
+});
+exports.userauth = functions.auth.user().ondelete((user) => {
+  console.log("user deleted", user.email);
+  return null;
+});
+
+// Storage Trigger Functions
+// Triggered when files are uploaded/deleted in Firebase Storage.
+
+exports.uploadFile = functions.storage.object.onFinalize((object) => {
+  console.log("file uploaded", object.name);
+  return null;
+});
+
+// Realtime Database Trigger Functions
+// Triggered when Realtime Database data changes.
+
+exports.ondataAdded = functions.database
+  .ref(`/message/{pushId}`)
+  .oncreate((snapshot, context) => {
+    const newMessage = snapshot.val();
+    console.log("new message added", newMessage);
+    return null;
+  });
+
+  exports.scheduledTask=functions.pubsub.schedule("on every 24 hours").onRun((context)=>{
+    console.log("Running a scheduled task once a day")
+    // context object usually has:
+    // timestamp → When the event was triggered (ISO string).
+    // eventId → Unique ID of the event.
+    // resource → The Pub/Sub topic resource that triggered it.
+    // (sometimes) eventType → What kind of event triggered it.
+    return null
+  })
+
+// Pub/Sub (Messaging) Functions
+// Triggered by Google Cloud Pub/Sub messages.
+
+  exports.onMessagePublished=functions.pubsub.topic("my topic").publish((message)=>{
+    console.log("Message received:",message.json)
+    return null
+  })
